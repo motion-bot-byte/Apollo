@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AtlasFromSouls</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+<link rel="stylesheet" href="vendor/leaflet/MarkerCluster.css" />
+<link rel="stylesheet" href="vendor/leaflet/MarkerCluster.Default.css" />
+<style>
+  :root{
+    --bg:#14171c; --panel:#1b1f27; --panel2:#232936; --line:#2c333f;
+    --text:#e7ecf3; --muted:#93a0b4; --accent:#d9a441; --good:#5fb878; --maybe:#e5a23a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+  #app{display:flex;height:100%}
+
+  #sidebar{width:330px;min-width:330px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;height:100%;transition:margin-left .25s}
+  #app.sb-collapsed #sidebar{margin-left:-330px}
+  .brand{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+  .brand h1{margin:0;font-size:18px;letter-spacing:.5px;color:var(--accent);font-weight:600}
+  .brand p{margin:3px 0 0;font-size:11px;color:var(--muted);letter-spacing:.3px}
+  .tools{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px}
+  .savebox{background:linear-gradient(145deg,rgba(217,164,65,.12),rgba(95,184,120,.06));border:1px solid #665431;border-radius:8px;padding:9px}
+  .save-drop{border:1px dashed #8f7440;border-radius:7px;padding:9px 8px;text-align:center;cursor:pointer;color:#e9cf97;font-size:12px;transition:.15s}
+  .save-drop:hover,.save-drop.drag{background:rgba(217,164,65,.12);border-color:var(--accent);color:#fff0c8}
+  .save-drop strong{display:block;font-size:12.5px;margin-bottom:2px}
+  .save-status{font-size:10.5px;color:var(--muted);line-height:1.4;margin-top:7px}
+  .save-status.good{color:#91d8a4}.save-status.bad{color:#ef9890}
+  .save-slot{width:100%;margin-top:7px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px;color:var(--text);font-size:11.5px}
+  .save-legend{display:flex;gap:10px;margin-top:6px;font-size:9.5px;color:var(--muted)}
+  .save-legend span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+  .save-legend .exact:before{background:var(--good)}.save-legend .maybe:before{background:var(--maybe)}
+  .maptabs{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:3px;gap:3px}
+  .maptab{flex:1;text-align:center;padding:7px 4px;font-size:11px;white-space:nowrap;color:var(--muted);border-radius:5px;cursor:pointer;transition:.15s}
+  .maptab:hover{color:var(--text)}
+  .maptab.active{background:var(--accent);color:#1a1206;font-weight:600}
+  .search{display:flex;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+  .search input{flex:1;background:none;border:none;outline:none;color:var(--text);font-size:13px}
+  .search input::placeholder{color:var(--muted)}
+  .row{display:flex;gap:8px}
+  .btn{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:7px;font-size:11.5px;cursor:pointer;transition:.15s;text-align:center}
+  .btn:hover{border-color:var(--accent);color:var(--text)}
+  .btn.active{background:var(--accent);color:#1a1206;border-color:var(--accent);font-weight:600}
+  .cats{flex:1;overflow-y:auto;padding:8px 8px 24px}
+  .cats::-webkit-scrollbar{width:8px}
+  .cats::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+  .group-h{font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);padding:10px 8px 5px}
+  .cat{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:7px;cursor:pointer;user-select:none}
+  .cat:hover{background:var(--panel2)}
+  .cat.off{opacity:.4}
+  .cat .ic{width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+  .cat .nm{flex:1;font-size:13px}
+  .cat .ct{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .cat .ct b{color:var(--good)}
+
+  #map{flex:1;height:100%;background:#070809;cursor:grab}
+  #map:active{cursor:grabbing}
+  .leaflet-container{background:#070809}
+  #togglebar{position:absolute;top:12px;left:342px;z-index:1000;display:flex;gap:8px;transition:left .25s}
+  #app.sb-collapsed #togglebar{left:12px}
+  .iconbtn{background:rgba(27,31,39,.92);border:1px solid var(--line);color:var(--text);width:38px;height:38px;border-radius:8px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center}
+  .iconbtn:hover{border-color:var(--accent)}
+  .iconbtn.active{background:var(--accent);border-color:var(--accent);color:#1a1206}
+
+  .pin{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #0d0f13;box-shadow:0 1px 4px rgba(0,0,0,.6);font-size:13px;transition:transform .1s}
+  .pin:hover{transform:scale(1.25);z-index:9999}
+  .pin.done{filter:grayscale(1) brightness(.58);opacity:.22}
+  .qpin{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #0d0f13;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+  .qpin span{transform:rotate(45deg);color:#fff;font-size:11px;font-weight:700}
+  .qpin.start{box-shadow:0 0 0 3px rgba(229,72,77,.45),0 1px 6px rgba(0,0,0,.7);z-index:9999}
+  .qpin.start span{font-size:13px}
+  .region-label{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;color:#ecdfc2;font-size:13px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase;text-shadow:0 1px 3px #000,0 0 7px #000,0 0 7px #000;pointer-events:none;opacity:var(--rl-op,.92);transition:opacity .25s}
+  .quest-row .dot{width:14px;height:14px;border-radius:50%;flex-shrink:0}
+  .quest-row.off{opacity:.45}
+
+  .leaflet-popup-content-wrapper{background:var(--panel);color:var(--text);border-radius:10px;border:1px solid var(--line)}
+  .leaflet-popup-tip{background:var(--panel);border:1px solid var(--line)}
+  .leaflet-popup-content{margin:12px 14px;font-size:13px;line-height:1.5}
+  .pop-cat{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--accent);margin-bottom:3px}
+  .pop-t{font-size:15px;font-weight:600;margin-bottom:5px}
+  .pop-d{color:var(--muted);margin-bottom:9px}
+  .pop-found{display:flex;align-items:center;gap:8px;cursor:pointer;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font-size:12.5px}
+  .pop-found.on{border-color:var(--good);color:var(--good)}
+  .pop-head{display:flex;gap:9px;align-items:flex-start;margin-bottom:6px}
+  .pop-icon{width:44px;height:44px;border-radius:6px;background:var(--panel2);object-fit:contain;flex-shrink:0;image-rendering:auto}
+  .pop-head-t{flex:1;min-width:0}
+  .pop-stat{font-size:11.5px;color:#d7b471;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 8px;margin:0 0 5px}
+  .pop-stat b{color:#f0e3c4;font-weight:700}
+  .pop-deals{color:#eaa99e;border-color:#5a302b;background:#2a1a17}
+  .pop-deals b{color:#ffb4a6}
+  .pop-weak{color:#a9d9a6;border-color:#2f5a32;background:#172a18}
+  .pop-weak b{color:#b9f0b0}
+  .pop-resist{color:#9aa3ad;border-color:#363b43;background:#1b1e23}
+  .pop-resist b{color:#c4ccd6}
+  .pop-tag{color:var(--muted);font-size:10px;margin-left:4px}
+  .pop-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:0 0 5px}
+  .pop-grid div{display:flex;flex-direction:column;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:3px 2px;font-size:9.5px;color:var(--muted);line-height:1.3}
+  .pop-grid div b{color:#e7d9b8;font-size:11.5px;font-weight:700}
+  .pop-sum{font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.45}
+  .pop-actions{display:flex;gap:8px;align-items:stretch}
+  .pop-actions .pop-found{flex:1}
+  .pop-wiki{display:flex;align-items:center;font-size:11.5px;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:7px;padding:0 11px;white-space:nowrap}
+  .pop-wiki:hover{border-color:var(--accent);color:var(--accent)}
+  .leaflet-popup-close-button{color:var(--muted)!important}
+
+  #coord{position:absolute;bottom:10px;right:10px;z-index:1000;background:rgba(27,31,39,.9);border:1px solid var(--line);color:var(--muted);font-size:11px;padding:5px 9px;border-radius:6px;font-variant-numeric:tabular-nums;pointer-events:none}
+
+  /* Completion dashboard */
+  .dash{padding:10px 18px 12px;border-bottom:1px solid var(--line)}
+  .dash-top{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:5px}
+  .dash-top b{color:var(--good)}
+  .dash-bar{height:7px;background:var(--panel2);border-radius:4px;overflow:hidden}
+  .dash-bar>div{height:100%;background:linear-gradient(90deg,var(--accent),var(--good));width:0;transition:width .35s}
+  .dash-sub{font-size:10.5px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+
+  /* Search results dropdown */
+  .search-wrap{position:relative}
+  .results{display:none;margin-top:4px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;max-height:280px;overflow-y:auto}
+  .results::-webkit-scrollbar{width:7px}.results::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+  .res{display:flex;align-items:center;gap:9px;padding:7px 9px;cursor:pointer;font-size:12.5px;border-bottom:1px solid var(--line)}
+  .res:last-child{border-bottom:none}
+  .res:hover{background:var(--panel)}
+  .res-ic{width:20px;height:20px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}
+  .res-nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .res-cat{font-size:10px;color:var(--muted);flex-shrink:0}
+  .res-empty{padding:9px;font-size:12px;color:var(--muted)}
+
+  /* Cluster bubbles themed to the app */
+  .marker-cluster{background:rgba(217,164,65,.25)}
+  .marker-cluster div{background:rgba(217,164,65,.85);color:#1a1206;font-weight:700;font-family:inherit}
+
+  /* Quest tracker */
+  .qpin.done{filter:grayscale(.6) brightness(.8);opacity:.6}
+  .qpin.current{box-shadow:0 0 0 3px rgba(217,164,65,.6),0 0 11px rgba(217,164,65,.55);z-index:9000}
+  .qpin.warn{border-color:#e5a23a}
+  .pop-warn{font-size:12px;color:#e7ad4e;background:rgba(229,162,58,.12);border-left:2px solid #e5a23a;padding:5px 8px;border-radius:0 5px 5px 0;margin-bottom:8px;line-height:1.4}
+  #questPanel{--qfs:1;position:absolute;top:12px;right:12px;width:360px;max-height:calc(100% - 24px);z-index:1100;background:var(--panel);border:1px solid var(--line);border-radius:10px;display:none;flex-direction:column;box-shadow:0 8px 28px rgba(0,0,0,.55)}
+  #questPanel.open{display:flex}
+  .qp-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .qp-title{display:flex;align-items:center;gap:8px;font-size:calc(15px*var(--qfs));font-weight:600;flex:1;min-width:0}
+  .qp-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+  .qp-x{cursor:pointer;color:var(--muted);font-size:13px;padding:2px 7px;border-radius:5px}
+  .qp-x:hover{color:var(--text);background:var(--panel2)}
+  .qp-tools{display:flex;align-items:center;gap:5px;flex-shrink:0}
+  .qp-fs{cursor:pointer;color:var(--muted);font-size:12px;font-weight:700;line-height:1;padding:3px 7px;border-radius:5px;border:1px solid var(--line);user-select:none}
+  .qp-fs:hover{color:var(--text);background:var(--panel2);border-color:var(--accent)}
+  .qp-resize{position:absolute;left:-3px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:5;border-radius:8px}
+  .qp-resize:hover,.qp-resize:active{background:linear-gradient(90deg,rgba(217,164,65,.55),transparent)}
+  .qp-prog{padding:10px 14px;border-bottom:1px solid var(--line)}
+  .qp-prog-top{display:flex;justify-content:space-between;font-size:calc(11.5px*var(--qfs));color:var(--muted);margin-bottom:5px}
+  .qp-prog-top b{color:var(--good)}
+  .qp-steps{flex:1;min-height:0;overflow-y:auto;padding:6px}
+  .qp-steps::-webkit-scrollbar{width:7px}.qp-steps::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+  .qs-row{display:flex;align-items:flex-start;gap:9px;padding:8px;border-radius:7px;cursor:pointer}
+  .qs-row:hover{background:var(--panel2)}
+  .qs-row.cur{background:rgba(217,164,65,.1);box-shadow:inset 0 0 0 1px rgba(217,164,65,.4)}
+  .qs-row.done .qs-t{text-decoration:line-through;color:var(--muted)}
+  .qs-chk{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--line);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--good);margin-top:1px}
+  .qs-chk:hover{border-color:var(--good)}
+  .qs-chk.on{border-color:var(--good);background:rgba(95,184,120,.18)}
+  .qs-num{width:18px;height:18px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;margin-top:1px}
+  .qs-body{flex:1;min-width:0}
+  .qs-t{font-size:calc(13.5px*var(--qfs));line-height:1.4}
+  .qs-warn{color:#e5a23a}
+  .qs-warntext{font-size:calc(12px*var(--qfs));color:#e7b75f;margin-top:4px;line-height:1.45;background:rgba(229,162,58,.1);border-left:2px solid #e5a23a;padding:4px 7px;border-radius:0 4px 4px 0}
+  .qs-desc{font-size:calc(13px*var(--qfs));color:var(--text);opacity:.86;margin-top:4px;line-height:1.5}
+  .qs-row.done .qs-desc{opacity:.5}
+  .qp-notes{margin:2px 4px 9px;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;font-size:calc(13px*var(--qfs));color:var(--text);opacity:.9;line-height:1.6}
+  .qp-notes-h{font-size:calc(10.5px*var(--qfs));text-transform:uppercase;letter-spacing:.6px;color:var(--accent);margin-bottom:5px}
+  .qp-prereq{margin-top:8px;padding:6px 9px;font-size:calc(12px*var(--qfs));color:#e7b75f;background:rgba(229,162,58,.1);border-left:2px solid #e5a23a;border-radius:0 4px 4px 0;line-height:1.5}
+  .qs-reward{font-size:calc(12px*var(--qfs));color:#9fd0a0;margin-top:4px;line-height:1.45}
+  .qs-row.done .qs-reward{opacity:.6}
+  .qs-layer{font-size:9px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:2px 5px;white-space:nowrap;align-self:center}
+
+  /* Armament collection — styled after the game's equipment inventory. */
+  #collectionPanel{position:absolute;z-index:1250;left:348px;right:18px;top:62px;bottom:18px;display:none;flex-direction:column;background:linear-gradient(145deg,rgba(21,20,18,.98),rgba(31,30,28,.98));border:1px solid #756649;box-shadow:0 14px 44px rgba(0,0,0,.72);border-radius:8px;overflow:hidden;transition:left .25s}
+  #collectionPanel.open{display:flex}
+  #app.sb-collapsed #collectionPanel{left:18px}
+  .coll-head{display:flex;align-items:center;gap:14px;padding:13px 16px;border-bottom:1px solid #5a503e;background:linear-gradient(90deg,rgba(174,145,83,.16),transparent)}
+  .coll-title{font-family:Georgia,"Times New Roman",serif;font-size:22px;letter-spacing:.6px;color:#e8dcc3;white-space:nowrap}
+  .coll-progress{font-size:12px;color:#b8ac95;flex:1}
+  .coll-progress b{color:#88c99a}
+  .coll-close{width:34px;height:30px;border:1px solid #5b5243;background:#25231f;color:#c9bea9;border-radius:5px;cursor:pointer;font-size:17px}
+  .coll-close:hover{border-color:#c6a65d;color:#fff}
+  .coll-tools{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #494238;flex-wrap:wrap}
+  .coll-tabs{display:flex;gap:5px;flex-wrap:wrap}
+  .coll-tab{border:1px solid #514a3f;background:#23211d;color:#aaa18f;border-radius:4px;padding:7px 10px;font-size:11.5px;cursor:pointer}
+  .coll-tab:hover{border-color:#8a764f;color:#e7dcc7}
+  .coll-tab.active{background:#b69555;color:#17130d;border-color:#d0b775;font-weight:600}
+  .coll-search{margin-left:auto;display:flex;align-items:center;gap:7px;min-width:220px;background:#1d1c19;border:1px solid #514a3f;border-radius:4px;padding:6px 9px}
+  .coll-search input{width:100%;background:none;border:0;outline:0;color:#e7dcc7;font-size:12.5px}
+  .coll-search input::placeholder{color:#817a6e}
+  .coll-body{display:grid;grid-template-columns:minmax(0,1fr) 350px;min-height:0;flex:1}
+  .coll-grid{min-height:0;overflow-y:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));grid-auto-rows:max-content;gap:8px;align-content:start;background:radial-gradient(circle at 50% 0,rgba(154,128,75,.08),transparent 42%)}
+  .coll-grid::-webkit-scrollbar,.coll-detail::-webkit-scrollbar{width:8px}.coll-grid::-webkit-scrollbar-thumb,.coll-detail::-webkit-scrollbar-thumb{background:#514a3f;border-radius:5px}
+  .weapon-card{position:relative;min-height:132px;border:1px solid #4b463d;background:linear-gradient(145deg,#292723,#1e1d1a);color:#d7cdbb;border-radius:5px;padding:8px 6px 7px;cursor:pointer;text-align:center;overflow:hidden}
+  .weapon-card:hover,.weapon-card.selected{border-color:#c4a25b;background:linear-gradient(145deg,#353027,#22201c)}
+  .weapon-card.selected{box-shadow:inset 0 0 0 1px #8f7747}
+  .weapon-card img{display:block;width:76px;height:76px;object-fit:contain;margin:0 auto 4px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6))}
+  .weapon-card .weapon-name{font-family:Georgia,"Times New Roman",serif;font-size:12px;line-height:1.15;min-height:28px;display:flex;align-items:center;justify-content:center}
+  .weapon-card .weapon-type{font-size:9px;color:#8f8779;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .weapon-card.missing img{filter:grayscale(.38) brightness(.58) drop-shadow(0 3px 4px rgba(0,0,0,.6))}
+  .missing-x{position:absolute;left:50%;top:43px;width:62px;height:62px;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 1px 2px #000)}
+  .missing-x:before,.missing-x:after{content:"";position:absolute;left:28px;top:1px;width:7px;height:60px;border-radius:2px;background:#ba2e2e;box-shadow:0 0 0 1px #521414}
+  .missing-x:before{transform:rotate(45deg)}.missing-x:after{transform:rotate(-45deg)}
+  .owned-tick{position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#436d4e;color:#d8f0dc;border:1px solid #78a783;font-size:11px}
+  .coll-detail{min-height:0;overflow-y:auto;border-left:1px solid #5a503e;padding:18px;background:linear-gradient(180deg,rgba(68,59,44,.2),rgba(20,19,17,.25))}
+  .coll-empty{color:#8e8678;font-family:Georgia,"Times New Roman",serif;text-align:center;padding:38px 8px}
+  .detail-hero{display:flex;gap:14px;align-items:center;border-bottom:1px solid #514a3f;padding-bottom:14px;margin-bottom:13px}
+  .detail-hero img{width:96px;height:96px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.65))}
+  .detail-name{font-family:Georgia,"Times New Roman",serif;font-size:21px;color:#eadfc9;line-height:1.15}
+  .detail-type{font-size:11px;color:#ab9d84;margin-top:5px}
+  .detail-state{font-size:11px;margin-top:8px;color:#d56a64}.detail-state.owned{color:#86c496}
+  .detail-summary{font-family:Georgia,"Times New Roman",serif;color:#c7bdab;line-height:1.48;font-size:13px;margin-bottom:12px}
+  .detail-section{font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:#b89b60;margin:13px 0 6px}
+  .detail-stat{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid rgba(90,80,62,.48);padding:5px 2px;font-size:11.5px;color:#a9a092}
+  .detail-stat b{color:#ded3bf;font-weight:600;text-align:right}
+  .detail-actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+  .detail-btn{flex:1;min-width:115px;text-decoration:none;text-align:center;border:1px solid #6a5b40;background:#2c2821;color:#d8c7a5;border-radius:5px;padding:8px 9px;font-size:11.5px;cursor:pointer}
+  .detail-btn:hover{border-color:#c5a359;color:#fff0cf}.detail-btn.primary{background:#ad8a4c;color:#18120a;border-color:#ceb36f;font-weight:600}.detail-btn:disabled{opacity:.5;cursor:default}
+  .coll-none{grid-column:1/-1;color:#948b7d;text-align:center;padding:40px 10px;font-family:Georgia,"Times New Roman",serif}
+  @media(max-width:640px){
+    #sidebar{position:absolute;z-index:1100;height:100%}
+    #questPanel{width:auto!important;left:0;right:0;bottom:0;top:auto;height:50%;max-height:50%;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.5)}
+    .qp-resize{display:none}
+    #togglebar{left:auto;right:10px;z-index:1200}
+    #app.sb-collapsed #togglebar{left:10px;right:auto}
+    #coord{display:none}
+    #collectionPanel,#app.sb-collapsed #collectionPanel{left:0;right:0;top:52px;bottom:0;border-radius:0}
+    .coll-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(180px,40%)}
+    .coll-detail{display:block;border-left:0;border-top:1px solid #5a503e;padding:12px}
+    .detail-hero img{width:70px;height:70px}.detail-name{font-size:18px}
+    .coll-search{order:3;width:100%;min-width:0;margin-left:0}
+    .coll-grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand">
+      <h1>AtlasFromSouls</h1>
+      <p>Read-only save map · The Lands Between</p>
+    </div>
+    <div class="dash">
+      <div class="dash-top"><span>Completion</span><span><b id="dashPct">0%</b></span></div>
+      <div class="dash-bar"><div id="dashFill"></div></div>
+      <div class="dash-sub" id="dashSub">0 / 0 found</div>
+    </div>
+    <div class="tools">
+      <div class="maptabs" id="maptabs">
+        <div class="maptab active" data-base="M00">Overworld</div>
+        <div class="maptab" data-base="M01">Underground</div>
+        <div class="maptab" data-base="M10">Land of Shadow</div>
+      </div>
+      <div class="savebox">
+        <div class="save-drop" id="saveDrop"><strong>Drop ER0000.sl2 here</strong>or click to choose a save</div>
+        <input type="file" id="saveFile" accept=".sl2,.co2" style="display:none">
+        <select id="saveSlot" class="save-slot" style="display:none"></select>
+        <div id="saveStatus" class="save-status">Nothing is uploaded. The file stays on this PC and is only read.</div>
+        <div class="save-legend"><span class="exact">Cleared from save</span><span class="maybe">Duplicate locations are cleared too</span></div>
+      </div>
+      <div class="search-wrap">
+        <div class="search">
+          <span style="color:var(--muted);margin-right:7px">🔍</span>
+          <input id="search" placeholder="Search locations…" autocomplete="off">
+        </div>
+        <div id="results" class="results"></div>
+      </div>
+      <div class="row">
+        <div class="btn" id="allOn">Show all</div>
+        <div class="btn" id="allOff">Hide all</div>
+        <div class="btn" id="hideFound">Hide found</div>
+      </div>
+      <div class="row">
+        <div class="btn" id="exportBtn">Export</div>
+        <div class="btn" id="importBtn">Import</div>
+        <div class="btn" id="shareBtn">Share view</div>
+        <div class="btn" id="reset">Reset</div>
+      </div>
+      <input type="file" id="importFile" accept="application/json" style="display:none">
+    </div>
+    <div class="cats" id="cats"></div>
+  </aside>
+
+  <div id="map"></div>
+  <div id="togglebar">
+    <button class="iconbtn" id="sbToggle" title="Toggle sidebar">☰</button>
+    <button class="iconbtn" id="collectionToggle" title="Open armament collection">⚔</button>
+  </div>
+  <div id="coord">px: 0, py: 0</div>
+  <div id="questPanel"></div>
+  <section id="collectionPanel" aria-label="Armament collection">
+    <div class="coll-head">
+      <div class="coll-title">Armament Collection</div>
+      <div class="coll-progress" id="collectionProgress">No save linked</div>
+      <button class="coll-close" id="collectionClose" aria-label="Close collection">×</button>
+    </div>
+    <div class="coll-tools">
+      <div class="coll-tabs" id="collectionTabs"></div>
+      <label class="coll-search"><span>⌕</span><input id="collectionSearch" placeholder="Search armaments…" autocomplete="off"></label>
+    </div>
+    <div class="coll-body">
+      <div class="coll-grid" id="collectionGrid"></div>
+      <aside class="coll-detail" id="collectionDetail"><div class="coll-empty">Choose an armament to inspect it.</div></aside>
+    </div>
+  </section>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/leaflet/leaflet.markercluster.js"></script>
+<script src="markers.js"></script>
+<script src="bossdata.js"></script>
+<script src="quests.js"></script>
+<script src="itemdata.js"></script>
+<script src="save-data.js"></script>
+<script src="pickup-flags.js"></script>
+<script src="collection-data.js"></script>
+<script src="save-reader.js"></script>
+<script>
+/* Elden Ring stores ammunition in EquipParamWeapon internally, but the game UI
+   correctly presents it as its own inventory class. Reclassify by game item type. */
+const AMMO_TYPES = new Set(["Arrow", "Bolt", "Greatarrow", "Greatbolt"]);
+const weaponCategoryIndex = CATEGORIES.findIndex(c => c.id === "weapon");
+CATEGORIES.splice(weaponCategoryIndex + 1, 0, {
+  group:"Gear", id:"consumable", name:"Consumables", icon:"➶", color:"#7fa9bd"
+});
+MARKERS.forEach(marker => {
+  if(marker.cat !== "weapon") return;
+  const itemType = window.ITEMDATA && window.ITEMDATA.weapon && window.ITEMDATA.weapon[marker.name]
+    ? window.ITEMDATA.weapon[marker.name].t : "";
+  if(AMMO_TYPES.has(itemType)) marker.cat = "consumable";
+});
+
+/* ============================================================
+   Base map = datamined Elden Ring master tiles (10496x10496),
+   served locally from ./ctiles. Markers carry master-pixel (px,py)
+   coordinates that map EXACTLY onto these tiles (1px = 1 game unit).
+   ============================================================ */
+const CONFIG = {
+  tileUrl:  "ctiles/{map}/base/{z}/{y}/{x}.webp",  // note path order z/y/x
+  tileSize: 256,
+  nativeZoom: 6,        // ceil(log2(10496/256))
+  imgSize: 10496,
+};
+const NZ = CONFIG.nativeZoom, SCALE = Math.pow(2, NZ);   // 64
+// master-pixel (px,py) <-> CRS.Simple latlng (leaflet-rastercoords math)
+const xy = (px, py) => L.latLng(-py / SCALE, px / SCALE);
+const fromLatLng = ll => [ Math.round(ll.lng * SCALE), Math.round(-ll.lat * SCALE) ];
+
+const bounds = L.latLngBounds(xy(0, CONFIG.imgSize), xy(CONFIG.imgSize, 0));
+
+const map = L.map("map", {
+  crs: L.CRS.Simple,
+  minZoom: 1,
+  maxZoom: NZ + 1,
+  zoomControl: false,
+  attributionControl: false,
+  maxBounds: bounds.pad(0.2),
+  maxBoundsViscosity: 0.7,
+  zoomSnap: 0.25,
+  zoomDelta: 0.5,
+});
+L.control.zoom({ position: "bottomleft" }).addTo(map);
+
+const makeTiles = master => L.tileLayer(CONFIG.tileUrl.replace("{map}", master), {
+  tileSize: CONFIG.tileSize,
+  minNativeZoom: 0,
+  maxNativeZoom: NZ,
+  noWrap: true,
+  bounds: bounds,
+  updateWhenZooming: false,   // don't fetch tiles mid zoom-animation -> smoother zoom
+  updateWhenIdle: true,       // defer tile loading until the drag stops -> smoother panning
+  keepBuffer: 3,              // keep a wider ring of tiles so the deferred load isn't visible
+
+});
+const baseLayers = { M00: makeTiles("M00"), M01: makeTiles("M01"), M10: makeTiles("M10") };
+let activeBase = "M00";
+baseLayers.M00.addTo(map);
+map.fitBounds(bounds);
+
+function switchBase(base){
+  if (base === activeBase || !baseLayers[base]) return;
+  map.removeLayer(baseLayers[activeBase]);
+  activeBase = base;
+  buildMasterMarkers(base);                 // lazily build this map's markers on first visit
+  baseLayers[base].addTo(map);
+  baseLayers[base].bringToBack();
+  document.querySelectorAll(".maptab").forEach(t => t.classList.toggle("active", t.dataset.base === base));
+  rebuildCluster();
+  refreshCounts();
+  if (typeof renderActiveQuests === "function") renderActiveQuests();
+}
+document.querySelectorAll(".maptab").forEach(t => t.onclick = () => switchBase(t.dataset.base));
+
+/* ---- Progress (localStorage) ---- */
+const SAVE_KEY = "er-map-found-v2";
+let found = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
+const saveFound = () => localStorage.setItem(SAVE_KEY, JSON.stringify(found));
+const COLLECTION_KEY = "apollo-atlas-collection-v1";
+let collectionFound = JSON.parse(localStorage.getItem(COLLECTION_KEY) || "{}");
+const saveCollectionFound = () => localStorage.setItem(COLLECTION_KEY, JSON.stringify(collectionFound));
+let linkedOwnedNames = new Map();
+const markerById = new Map(MARKERS.map(marker => [marker.id, marker]));
+let saveDetected = {};
+let saveAmbiguous = {};
+let saveUnknownCategories = {};
+const collectionNameKey = name => ApolloSaveReader.normalizeName(name);
+const isCollectionOwned = name => linkedOwnedNames.has(collectionNameKey(name)) || !!collectionFound[collectionNameKey(name)];
+const isFound = id => {
+  const marker = markerById.get(id);
+  return !!found[id] || !!saveDetected[id] || !!saveAmbiguous[id] || !!(marker && collectionFound[collectionNameKey(marker.name)]);
+};
+const isAmbiguous = id => !!saveAmbiguous[id];
+
+/* ---- State ---- */
+const catState = {};
+const markerRefs = [];
+const catById = {};
+let hideFound = false;
+CATEGORIES.forEach(c => catById[c.id] = c);
+
+const PREFS_KEY = "er-map-prefs";
+const SAVED_PREFS = (function(){ try{ return JSON.parse(localStorage.getItem(PREFS_KEY) || "null"); }catch(e){ return null; } })();
+function savePrefs(){ try{ localStorage.setItem(PREFS_KEY, JSON.stringify({ cats:catState, base:activeBase, hf:hideFound })); }catch(e){} }
+
+/* ---- Build category list ---- */
+const catsEl = document.getElementById("cats");
+const groups = {};
+CATEGORIES.forEach(c => { (groups[c.group] ||= []).push(c); });
+
+function pinHtml(cat, isDone, isMaybe){
+  return `<div class="pin ${isDone?'done':''}" style="background:${cat.color};width:24px;height:24px">${cat.icon}</div>`;
+}
+function divIcon(cat, isDone, isMaybe){
+  return L.divIcon({ html: pinHtml(cat, isDone, isMaybe), className:"", iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-14] });
+}
+
+function regionIcon(name){
+  return L.divIcon({ html:`<div class="region-label">${name}</div>`, className:"", iconSize:[0,0], iconAnchor:[0,0] });
+}
+function makeMarker(d){
+  const cat = catById[d.cat];
+  const isRegion = d.cat === "region";
+  const m = isRegion
+    ? L.marker(xy(d.px, d.py), { icon: regionIcon(d.name), interactive:false, keyboard:false })
+    : L.marker(xy(d.px, d.py), { icon: divIcon(cat, isFound(d.id), isAmbiguous(d.id)), title: d.name });
+  if(!isRegion){
+    m.bindPopup(() => popupHtml(d, cat), { closeButton:true, minWidth: 220 });
+    m.on("popupopen", () => bindPopup(d, cat, m));
+  }
+  const ref = { marker:m, data:d, cat, master:d.master, isRegion };
+  markerRefs.push(ref);
+  return ref;
+}
+const DMG_ICON = { physical:"🗡️", strike:"🔨", slash:"🪓", pierce:"🏹", magic:"🔮", fire:"🔥", lightning:"⚡", holy:"✨", bleed:"🩸", frostbite:"❄️", poison:"🟣", "scarlet rot":"🦠", madness:"🌀", sleep:"💤", death:"💀" };
+const DMG_LABEL = { physical:"Physical", strike:"Strike", slash:"Slash", pierce:"Pierce", magic:"Magic", fire:"Fire", lightning:"Lightning", holy:"Holy", bleed:"Bleed", frostbite:"Frostbite", poison:"Poison", "scarlet rot":"Scarlet Rot", madness:"Madness", sleep:"Sleep", death:"Death" };
+function dmgChips(arr){ return (arr||[]).map(k => `${DMG_ICON[k]||"•"} ${DMG_LABEL[k]||k}`).join(" · "); }
+function bossInfo(name){ if(!window.BOSS_INFO) return null; return BOSS_INFO[name] || BOSS_INFO[name.replace(/\s*\(.*\)$/, "")] || null; }
+function itemMeta(d, catId){
+  const dataCategory = catId === "consumable" ? "weapon" : catId;
+  const data = (window.ITEMDATA && window.ITEMDATA[dataCategory]) ? window.ITEMDATA[dataCategory][d.name] : null;
+  let iconHtml="", statHtml="", sumHtml="";
+  const wt = v => (Math.round(v*10)/10);
+  const stat = s => `<div class="pop-stat">${s}</div>`;
+  if(data){
+    if(data.icon) iconHtml = `<img class="pop-icon" src="icons/${data.icon}.webp" onerror="this.remove()">`;
+    if(catId==='weapon' || catId==='consumable'){
+      const tags=[]; if(data.inf) tags.push('Infusable'); if(data.buf) tags.push('Buffable'); if(data.som) tags.push('Somber');
+      let l1 = [data.t, data.wt!=null?('Wt '+wt(data.wt)):null].filter(Boolean).join(' · ');
+      if(tags.length) l1 += ` <span class="pop-tag">${tags.join(' · ')}</span>`;
+      statHtml += stat(l1);
+      if(data.atk){ const L={physical:'Phys',magic:'Mag',fire:'Fire',lightning:'Ltn',holy:'Holy'}, a=[]; ['physical','magic','fire','lightning','holy'].forEach(k=>{ if(data.atk[k]) a.push(`${L[k]} <b>${data.atk[k]}</b>`); }); if(a.length) statHtml += stat('Attack: '+a.join(' · ')); }
+      if(data.scl){ const L={str:'Str',dex:'Dex',int:'Int',fai:'Fai',arc:'Arc'}, s=[]; ['str','dex','int','fai','arc'].forEach(k=>{ if(data.scl[k]) s.push(`${L[k]} <b>${data.scl[k]}</b>`); }); if(s.length) statHtml += stat('Scaling: '+s.join(' · ')); }
+      if(data.req) statHtml += stat('Req: '+data.req);
+    } else if(catId==='armor'){
+      statHtml += stat([data.wt!=null?('Wt '+wt(data.wt)):null, data.poise?('Poise '+data.poise):null].filter(Boolean).join(' · '));
+      if(data.neg){ const n=data.neg, cells=[['Phys',n.ph],['Strk',n.st],['Slsh',n.sl],['Prce',n.pi],['Mag',n.ma],['Fire',n.fi],['Ltn',n.li],['Holy',n.ho]].map(c=>`<div>${c[0]}<b>${c[1]}</b></div>`).join(''); statHtml += `<div class="pop-grid">${cells}</div>`; }
+      if(data.res){ const r=data.res; statHtml += stat(`Immunity <b>${r.im}</b> · Robust <b>${r.ro}</b> · Focus <b>${r.fo}</b> · Death <b>${r.de}</b>`); }
+    } else {
+      const r = [];
+      if(catId==='spell'){ if(data.t) r.push(data.t); if(data.fp!=null) r.push(data.fp+' FP'); if(data.slots) r.push(data.slots+' slot'+(data.slots>1?'s':'')); if(data.req) r.push(data.req); }
+      else if(catId==='spirit'){ if(data.fp!=null) r.push(data.fp+' FP'); if(data.hp) r.push(data.hp+' HP'); if(data.mat) r.push('Up: '+data.mat); }
+      else if(catId==='ash'){ if(data.aff) r.push('Affinity: '+data.aff); }
+      else if(catId==='talisman'){ if(data.wt!=null) r.push('Wt '+wt(data.wt)); }
+      else if(catId==='boss'){ if(data.runes) r.push(Number(data.runes).toLocaleString()+' runes'); }
+      else if(catId==='grace'){ if(data.region) r.push(data.region); }
+      const s = r.filter(Boolean).join(' · ');
+      if(s) statHtml += stat(s);
+    }
+    if(data.sum) sumHtml = `<div class="pop-sum">${data.sum}</div>`;
+  }
+  return { iconHtml, statHtml, sumHtml };
+}
+function popupHtml(d, cat){
+  const auto = !!saveDetected[d.id], maybe = isAmbiguous(d.id), manual = !!found[d.id], on = isFound(d.id);
+  const m = itemMeta(d, cat.id);
+  const wiki = `https://eldenring.wiki.fextralife.com/${encodeURIComponent(d.name).replace(/%20/g,'+')}`;
+  let bossHtml = "";
+  if(cat.id==='boss'){ const bi = bossInfo(d.name); if(bi){
+    if(bi.deals && bi.deals.length) bossHtml += `<div class="pop-stat pop-deals"><b>Deals</b> ${dmgChips(bi.deals)}</div>`;
+    if(bi.weak && bi.weak.length) bossHtml += `<div class="pop-stat pop-weak"><b>Weak to</b> ${dmgChips(bi.weak)}</div>`;
+    if(bi.resist && bi.resist.length) bossHtml += `<div class="pop-stat pop-resist"><b>Resists</b> ${dmgChips(bi.resist)}</div>`;
+    if(bi.note) bossHtml += `<div class="pop-sum">🛡 ${bi.note}</div>`;
+  } }
+  return `
+    <div class="pop-head">${m.iconHtml}
+      <div class="pop-head-t">
+        <div class="pop-cat">${cat.icon} ${cat.name}</div>
+        <div class="pop-t">${d.name}</div>
+      </div>
+    </div>
+    ${m.statHtml}${m.sumHtml}${bossHtml}
+    ${(d.desc && cat.id !== 'boss') ? `<div class="pop-d">${d.desc}</div>` : ""}
+    <div class="pop-actions">
+      <div class="pop-found ${on?'on':''}" data-id="${d.id}"><span>${on?'✓':'○'}</span><span>${auto?'Detected in save':(maybe?'Owned in save — cleared':(manual?'Found':'Mark as found'))}</span></div>
+      <a class="pop-wiki" href="${wiki}" target="_blank" rel="noopener">Wiki ↗</a>
+    </div>`;
+}
+function bindPopup(d, cat, m){
+  const el = document.querySelector(`.pop-found[data-id="${d.id}"]`);
+  if(!el) return;
+  el.onclick = () => {
+    if(saveDetected[d.id] || saveAmbiguous[d.id]) return;
+    if(found[d.id]) delete found[d.id]; else found[d.id]=1;
+    saveFound();
+    const ref = markerRefs.find(r=>r.data.id===d.id);
+    ref.marker.setIcon(divIcon(cat, isFound(d.id), isAmbiguous(d.id)));
+    m.setPopupContent(popupHtml(d,cat));
+    bindPopup(d,cat,m);
+    refreshCounts();
+    if(hideFound) rebuildCluster();
+  };
+}
+
+// build all markers into a clustering group (declutters at low zoom)
+const cluster = L.markerClusterGroup({
+  maxClusterRadius: 46,
+  disableClusteringAtZoom: NZ,     // individual pins at full zoom
+  spiderfyOnMaxZoom: true,
+  showCoverageOnHover: false,
+  chunkedLoading: true,
+}).addTo(map);
+const regionLayer = L.layerGroup().addTo(map);   // permanent region-name text labels (not clustered)
+// Lazy per-base creation: only build the active map's markers now; others on first switch.
+const builtMasters = {};
+function buildMasterMarkers(master){
+  if(builtMasters[master]) return;
+  builtMasters[master] = true;
+  MARKERS.forEach(d => { if(d.master === master) makeMarker(d); });
+}
+buildMasterMarkers(activeBase);
+
+Object.keys(groups).forEach(gName => {
+  const gEl = document.createElement("div");
+  const h = document.createElement("div"); h.className="group-h"; h.textContent = gName;
+  gEl.appendChild(h);
+  groups[gName].forEach(cat => {
+    catState[cat.id] = true;
+    const row = document.createElement("div"); row.className="cat"; row.dataset.cat=cat.id;
+    row.innerHTML = `<div class="ic" style="background:${cat.color}">${cat.icon}</div>
+      <div class="nm">${cat.name}</div><div class="ct" id="ct-${cat.id}"></div>`;
+    row.onclick = () => toggleCat(cat.id);
+    gEl.appendChild(row);
+  });
+  catsEl.appendChild(gEl);
+});
+
+/* ---- Cluster membership = category on + master matches active base ---- */
+const searchEl = document.getElementById("search");
+function rebuildCluster(){
+  const vis = markerRefs.filter(r => !r.isRegion && catState[r.cat.id] && r.master === activeBase && !(hideFound && isFound(r.data.id))).map(r => r.marker);
+  cluster.clearLayers();
+  cluster.addLayers(vis);
+  rebuildRegions();
+  savePrefs();
+}
+function rebuildRegions(){
+  regionLayer.clearLayers();
+  if(!catState["region"]) return;
+  markerRefs.forEach(r => { if(r.isRegion && r.master === activeBase) regionLayer.addLayer(r.marker); });
+}
+// Region labels fade in as you zoom past the overview, keeping the wide view clean.
+function updateRegionOpacity(){
+  const z = map.getZoom();
+  const op = (Math.max(0, Math.min(1, (z - 2.4) / 1.0)) * 0.92).toFixed(2);
+  document.getElementById("map").style.setProperty("--rl-op", op);
+}
+map.on("zoomend", updateRegionOpacity);
+updateRegionOpacity();
+function toggleCat(id){
+  catState[id] = !catState[id];
+  document.querySelector(`.cat[data-cat="${id}"]`).classList.toggle("off", !catState[id]);
+  rebuildCluster();
+}
+function refreshCounts(){
+  CATEGORIES.forEach(cat => {
+    const inBase = MARKERS.filter(m => m.cat===cat.id && m.master===activeBase);
+    const total = inBase.length, done = inBase.filter(m => isFound(m.id)).length;
+    const el = document.getElementById("ct-"+cat.id);
+    if(el){
+      const unknown = !!saveUnknownCategories[cat.id] && done===0;
+      el.innerHTML = total ? (unknown ? `<span title="This consumable may have been used, so the save cannot prove its old pickup locations.">?/${total}</span>` : `<b>${done}</b>/${total}`) : "";
+    }
+    const row = document.querySelector(`.cat[data-cat="${cat.id}"]`);
+    if(row) row.style.display = total ? "" : "none";
+  });
+  const coll = MARKERS.filter(m => m.master===activeBase && m.cat!=='region');  // collectibles only
+  const t = coll.length, d = coll.filter(m => isFound(m.id)).length, p = t ? Math.round(d/t*100) : 0;
+  document.getElementById("dashFill").style.width = p + "%";
+  document.getElementById("dashPct").textContent = p + "%";
+  document.getElementById("dashSub").textContent = `${d} / ${t} found`;
+}
+refreshCounts();
+rebuildCluster();
+
+/* ---- Controls ---- */
+function setAll(on){
+  CATEGORIES.forEach(c => {
+    catState[c.id] = on;
+    document.querySelector(`.cat[data-cat="${c.id}"]`).classList.toggle("off", !on);
+  });
+  rebuildCluster();
+}
+document.getElementById("allOn").onclick  = () => setAll(true);
+document.getElementById("allOff").onclick = () => setAll(false);
+document.getElementById("reset").onclick = () => {
+  if(!confirm("Clear your manual checkmarks? Save-detected progress will stay until this app closes.")) return;
+  found = {}; saveFound();
+  markerRefs.forEach(r => r.marker.setIcon(divIcon(r.cat, isFound(r.data.id), isAmbiguous(r.data.id))));
+  refreshCounts();
+};
+document.getElementById("sbToggle").onclick = () => {
+  document.getElementById("app").classList.toggle("sb-collapsed");   // position handled by CSS (desktop + mobile)
+};
+// On phones, start with the sidebar collapsed so the map is the first thing you see.
+if (window.matchMedia("(max-width:640px)").matches) document.getElementById("app").classList.add("sb-collapsed");
+
+/* ---- Hide found ---- */
+document.getElementById("hideFound").onclick = (e) => {
+  hideFound = !hideFound;
+  e.currentTarget.classList.toggle("active", hideFound);
+  rebuildCluster();
+};
+
+/* ---- Armament collection ---- */
+const collectionPanel = document.getElementById("collectionPanel");
+const collectionGrid = document.getElementById("collectionGrid");
+const collectionDetail = document.getElementById("collectionDetail");
+const collectionTabs = document.getElementById("collectionTabs");
+const collectionSearch = document.getElementById("collectionSearch");
+const collectionWeapons = (window.APOLLO_COLLECTION_DATA && window.APOLLO_COLLECTION_DATA.weapons) || [];
+let collectionTab = "All";
+let selectedWeaponId = (collectionWeapons.find(item => item.name === "Godslayer's Greatsword") || collectionWeapons[0] || {}).id || "";
+
+function escapeHtml(value){
+  return String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
+}
+function displayPairs(object, labels){
+  return Object.entries(object || {}).filter(([,value]) => Number(value)>0).map(([key,value]) => `${labels[key]||key} ${value}`).join(" · ");
+}
+function fextraUrl(name){
+  return `https://eldenring.wiki.fextralife.com/${encodeURIComponent(name).replace(/%20/g,"+")}`;
+}
+function collectionFiltered(){
+  const query = collectionNameKey(collectionSearch.value || "");
+  return collectionWeapons.filter(item => (collectionTab==="All" || item.tab===collectionTab) && (!query || collectionNameKey(item.name).includes(query) || collectionNameKey(item.type).includes(query)));
+}
+function renderCollectionDetail(item){
+  if(!item){ collectionDetail.innerHTML='<div class="coll-empty">Choose an armament to inspect it.</div>'; return; }
+  const owned = isCollectionOwned(item.name);
+  const saveOwned = linkedOwnedNames.has(collectionNameKey(item.name));
+  const atk = displayPairs(item.attack,{physical:"Physical",magic:"Magic",fire:"Fire",lightning:"Lightning",holy:"Holy"});
+  const guard = displayPairs(item.guard,{physical:"Physical",magic:"Magic",fire:"Fire",lightning:"Lightning",holy:"Holy",boost:"Boost"});
+  const req = item.requirementsText || displayPairs(item.requirements,{str:"Str",dex:"Dex",int:"Int",fai:"Fai",arc:"Arc"}) || "None";
+  const scaling = displayPairs(item.scaling,{str:"Str",dex:"Dex",int:"Int",fai:"Fai",arc:"Arc"}) || "—";
+  const pinText = item.mapPins && item.mapPins.length ? `${item.mapPins.length} mapped location${item.mapPins.length===1?'':'s'}` : "See Fextra for acquisition details";
+  collectionDetail.innerHTML=`
+    <div class="detail-hero">
+      <img src="${escapeHtml(item.icon)}" alt="">
+      <div><div class="detail-name">${escapeHtml(item.name)}</div><div class="detail-type">${escapeHtml(item.type)} · ${escapeHtml(item.tab)}</div>
+      <div class="detail-state ${owned?'owned':''}">${owned?'✓ Owned':'✕ Missing from collection'}</div></div>
+    </div>
+    ${item.summary?`<div class="detail-summary">${escapeHtml(item.summary)}</div>`:''}
+    <div class="detail-section">Armament data</div>
+    <div class="detail-stat"><span>Upgrade path</span><b>${item.somber?'Somber':'Smithing'} +${item.maxUpgrade||0}${item.infusable?' · Affinity changeable':''}</b></div>
+    <div class="detail-stat"><span>Weight</span><b>${Number(item.weight||0).toFixed(1)}</b></div>
+    <div class="detail-stat"><span>Requirements</span><b>${escapeHtml(req)}</b></div>
+    <div class="detail-stat"><span>Scaling</span><b>${escapeHtml(scaling)}</b></div>
+    ${atk?`<div class="detail-stat"><span>Base attack</span><b>${escapeHtml(atk)}</b></div>`:''}
+    ${guard?`<div class="detail-stat"><span>Guard</span><b>${escapeHtml(guard)}</b></div>`:''}
+    <div class="detail-stat"><span>Critical</span><b>${item.critical||100}</b></div>
+    ${item.passives&&item.passives.length?`<div class="detail-stat"><span>Passive</span><b>${escapeHtml(item.passives.join(' · '))}</b></div>`:''}
+    <div class="detail-section">Acquisition</div>
+    <div class="detail-stat"><span>Atlas</span><b>${escapeHtml(pinText)}</b></div>
+    <div class="detail-actions">
+      <button class="detail-btn primary" id="collectionMark" ${saveOwned?'disabled':''}>${saveOwned?'Detected in Apollo’s save':(owned?'Remove manual mark':'Mark as owned')}</button>
+      ${item.mapPins&&item.mapPins.length?'<button class="detail-btn" id="collectionMap">Show on map</button>':''}
+      <a class="detail-btn" href="${fextraUrl(item.name)}" target="_blank" rel="noopener">Open Fextra ↗</a>
+    </div>`;
+  const mark = document.getElementById("collectionMark");
+  if(mark && !saveOwned) mark.onclick=()=>{
+    const key=collectionNameKey(item.name);
+    if(collectionFound[key]) delete collectionFound[key]; else collectionFound[key]=1;
+    saveCollectionFound();
+    markerRefs.forEach(ref=>{ if(!ref.isRegion) ref.marker.setIcon(divIcon(ref.cat,isFound(ref.data.id),isAmbiguous(ref.data.id))); });
+    refreshCounts(); if(hideFound) rebuildCluster();
+    renderCollection();
+  };
+  const mapButton=document.getElementById("collectionMap");
+  if(mapButton) mapButton.onclick=()=>{
+    const pin=item.mapPins[0];
+    closeCollection();
+    if(pin.master!==activeBase) switchBase(pin.master);
+    buildMasterMarkers(pin.master);
+    const ref=markerRefs.find(entry=>entry.data.id===pin.id);
+    if(ref){ map.flyTo(xy(ref.data.px,ref.data.py),Math.max(map.getZoom(),NZ-1),{duration:.6}); setTimeout(()=>ref.marker.openPopup(),380); }
+  };
+}
+function renderCollection(){
+  if(!collectionWeapons.length) return;
+  const tabs=["All","Melee","Ranged & Catalysts","Shields"];
+  collectionTabs.innerHTML=tabs.map(tab=>{
+    const group=tab==="All"?collectionWeapons:collectionWeapons.filter(item=>item.tab===tab);
+    const owned=group.filter(item=>isCollectionOwned(item.name)).length;
+    return `<button class="coll-tab ${collectionTab===tab?'active':''}" data-tab="${escapeHtml(tab)}">${escapeHtml(tab)} ${owned}/${group.length}</button>`;
+  }).join("");
+  collectionTabs.querySelectorAll(".coll-tab").forEach(button=>button.onclick=()=>{ collectionTab=button.dataset.tab; renderCollection(); });
+  const weapons=collectionFiltered();
+  const oldScroll=collectionGrid.scrollTop;
+  collectionGrid.innerHTML=weapons.length?weapons.map(item=>{
+    const owned=isCollectionOwned(item.name);
+    return `<button class="weapon-card ${owned?'owned':'missing'} ${selectedWeaponId===item.id?'selected':''}" data-weapon="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)} — ${owned?'owned':'missing'}">
+      <img src="${escapeHtml(item.icon)}" alt="" loading="lazy">${owned?'<span class="owned-tick">✓</span>':'<span class="missing-x" aria-hidden="true"></span>'}
+      <span class="weapon-name">${escapeHtml(item.name)}</span><span class="weapon-type">${escapeHtml(item.type)}</span></button>`;
+  }).join(""):'<div class="coll-none">No armaments match that search.</div>';
+  collectionGrid.scrollTop=oldScroll;
+  collectionGrid.querySelectorAll(".weapon-card").forEach(card=>card.onclick=()=>{
+    selectedWeaponId=card.dataset.weapon;
+    collectionGrid.querySelectorAll(".weapon-card").forEach(entry=>entry.classList.toggle("selected",entry===card));
+    renderCollectionDetail(collectionWeapons.find(item=>item.id===selectedWeaponId));
+  });
+  const totalOwned=collectionWeapons.filter(item=>isCollectionOwned(item.name)).length;
+  document.getElementById("collectionProgress").innerHTML=`<b>${totalOwned}</b> / ${collectionWeapons.length} owned · red cross means missing`;
+  renderCollectionDetail(collectionWeapons.find(item=>item.id===selectedWeaponId));
+}
+function openCollection(){ collectionPanel.classList.add("open"); document.getElementById("collectionToggle").classList.add("active"); renderCollection(); }
+function closeCollection(){ collectionPanel.classList.remove("open"); document.getElementById("collectionToggle").classList.remove("active"); }
+document.getElementById("collectionToggle").onclick=()=>collectionPanel.classList.contains("open")?closeCollection():openCollection();
+document.getElementById("collectionClose").onclick=closeCollection;
+collectionSearch.oninput=renderCollection;
+document.addEventListener("keydown",event=>{ if(event.key==="Escape"&&collectionPanel.classList.contains("open")) closeCollection(); });
+renderCollection();
+
+/* ---- Read-only Elden Ring save import ---- */
+const saveDrop = document.getElementById("saveDrop");
+const saveFile = document.getElementById("saveFile");
+const saveSlot = document.getElementById("saveSlot");
+const saveStatus = document.getElementById("saveStatus");
+let inspectedSave = null;
+
+function setSaveStatus(message, kind=""){
+  saveStatus.textContent = message;
+  saveStatus.className = "save-status" + (kind ? " " + kind : "");
+}
+function applySaveSlot(){
+  if(!inspectedSave) return;
+  try{
+    const result = ApolloSaveReader.parseSlot(inspectedSave, Number(saveSlot.value), MARKERS);
+    saveDetected = Object.fromEntries(Array.from(result.exact, id => [id, 1]));
+    saveAmbiguous = Object.fromEntries(Array.from(result.ambiguous, id => [id, 1]));
+    saveUnknownCategories = Object.fromEntries(Array.from(result.unknownCategories || [], id => [id, 1]));
+    linkedOwnedNames = result.ownedNames || new Map();
+    markerRefs.forEach(r => {
+      if(!r.isRegion) r.marker.setIcon(divIcon(r.cat, isFound(r.data.id), isAmbiguous(r.data.id)));
+    });
+    refreshCounts(); rebuildCluster();
+    renderCollection();
+    saveDrop.innerHTML = `<strong></strong>Slot ${result.slotIndex + 1} · save linked`;
+    saveDrop.querySelector("strong").textContent = result.character;
+    setSaveStatus(`${result.exact.size + result.ambiguous.size} cleared pins · ${result.ambiguous.size} came from duplicate-location items · ${result.ownedNames.size} recognized inventory names.`, "good");
+  }catch(err){
+    saveDetected = {}; saveAmbiguous = {};
+    saveUnknownCategories = {}; linkedOwnedNames = new Map();
+    renderCollection();
+    setSaveStatus(err && err.message ? err.message : "This slot could not be read.", "bad");
+  }
+}
+async function readSaveFile(file){
+  if(!file) return;
+  try{
+    setSaveStatus("Reading the save locally…");
+    const buffer = await file.arrayBuffer();
+    inspectedSave = ApolloSaveReader.inspect(buffer);
+    const occupied = inspectedSave.names.map((name,index)=>({name,index})).filter(x=>x.name);
+    if(!occupied.length) throw new Error("No occupied character slots were found.");
+    saveSlot.innerHTML = occupied.map(x=>`<option value="${x.index}">${x.name} — slot ${x.index+1}</option>`).join("");
+    const apollo = occupied.find(x=>x.name.toLowerCase()==="apollo");
+    saveSlot.value = String((apollo || occupied[0]).index);
+    saveSlot.style.display = "block";
+    applySaveSlot();
+  }catch(err){
+    inspectedSave = null; saveSlot.style.display = "none";
+    setSaveStatus(err && err.message ? err.message : "That save could not be read.", "bad");
+  }finally{
+    saveFile.value = "";
+  }
+}
+saveDrop.onclick = () => saveFile.click();
+saveFile.onchange = e => readSaveFile(e.target.files[0]);
+saveSlot.onchange = applySaveSlot;
+["dragenter","dragover"].forEach(type => saveDrop.addEventListener(type, e => { e.preventDefault(); saveDrop.classList.add("drag"); }));
+["dragleave","drop"].forEach(type => saveDrop.addEventListener(type, e => { e.preventDefault(); saveDrop.classList.remove("drag"); }));
+saveDrop.addEventListener("drop", e => readSaveFile(e.dataTransfer.files[0]));
+
+/* ---- Backup & sharing ----
+   Full AtlasFromSouls snapshot.
+   This is read-only with respect to ER0000.sl2; it only serializes
+   state already present in the viewer/browser.
+   --------------------------------------------------------------- */
+function atlasTruthyKeys(obj){
+  return Object.keys(obj || {}).filter(k => !!obj[k]);
+}
+function atlasClone(value, fallback={}){
+  try{ return JSON.parse(JSON.stringify(value)); }
+  catch(e){ return fallback; }
+}
+function atlasMarkerSnapshot(id){
+  const m = markerById.get(id);
+  return m ? {
+    id:m.id,
+    category:m.cat || null,
+    name:m.name || null,
+    map:m.master || null,
+    px:m.px ?? null,
+    py:m.py ?? null,
+    description:m.desc || ""
+  } : { id };
+}
+function atlasCharacterSnapshot(){
+  const slotIndex = saveSlot && saveSlot.value !== "" ? Number(saveSlot.value) : null;
+  let name = null;
+  if(inspectedSave && Number.isInteger(slotIndex)) name = inspectedSave.names[slotIndex] || null;
+  if(!name && saveSlot && saveSlot.selectedIndex >= 0){
+    const raw = String(saveSlot.options[saveSlot.selectedIndex]?.textContent || "");
+    name = raw.replace(/\s+—\s+slot\s+\d+\s*$/i,"").trim() || null;
+  }
+  return {
+    saveLinked: !!inspectedSave,
+    name,
+    slotIndex:Number.isInteger(slotIndex) ? slotIndex : null,
+    slotNumber:Number.isInteger(slotIndex) ? slotIndex + 1 : null
+  };
+}
+function atlasOwnedItems(){
+  return Array.from(linkedOwnedNames || new Map())
+    .map(([normalizedName,name]) => ({normalizedName,name}))
+    .sort((a,b) => String(a.name).localeCompare(String(b.name)));
+}
+function atlasQuestSnapshot(){
+  /* qsave and QL are declared later in this script, but this function
+     is only executed after the page has finished loading. */
+  const raw = (typeof qsave !== "undefined")
+    ? atlasClone(qsave,{shown:{},done:{}})
+    : {shown:{},done:{}};
+  const defs = (typeof QL !== "undefined" && Array.isArray(QL)) ? QL : [];
+  return {
+    raw,
+    summary: defs.map(q => {
+      const doneMap = (raw.done && raw.done[q.id]) || {};
+      const completedSteps = Object.keys(doneMap)
+        .filter(n => !!doneMap[n])
+        .map(Number)
+        .sort((a,b) => a-b);
+      const next = (q.steps || []).find(s => !completedSteps.includes(Number(s.n)));
+      return {
+        id:q.id,
+        name:q.name,
+        phase:q.phase ?? null,
+        shown:!!(raw.shown && raw.shown[q.id]),
+        completedSteps,
+        completedCount:completedSteps.length,
+        totalSteps:(q.steps || []).length,
+        nextStep:next ? {
+          n:next.n,
+          title:next.title,
+          kind:next.kind || "",
+          map:next.master || "",
+          description:next.desc || "",
+          warning:next.warn || "",
+          reward:next.reward || ""
+        } : null
+      };
+    })
+  };
+}
+function buildAtlasSnapshot(){
+  const manualFound = atlasClone(found,{});
+  const manualCollection = atlasClone(collectionFound,{});
+  const exactIds = atlasTruthyKeys(saveDetected);
+  const ambiguousIds = atlasTruthyKeys(saveAmbiguous);
+  const unknownCategories = atlasTruthyKeys(saveUnknownCategories);
+  const manualIds = atlasTruthyKeys(manualFound);
+  const owned = atlasOwnedItems();
+
+  return {
+    schema:"atlasfromsouls-full-snapshot-v1",
+    generatedAt:new Date().toISOString(),
+    app:{
+      name:"AtlasFromSouls",
+      title:document.title,
+      readOnly:true
+    },
+    character:atlasCharacterSnapshot(),
+    progress:{
+      manual:{
+        found:manualFound,
+        foundMarkerIds:manualIds,
+        foundMarkers:manualIds.map(atlasMarkerSnapshot),
+        collectionOverrides:manualCollection
+      },
+      automatic:{
+        exactMarkerIds:exactIds,
+        exactMarkers:exactIds.map(atlasMarkerSnapshot),
+        ambiguousMarkerIds:ambiguousIds,
+        ambiguousMarkers:ambiguousIds.map(atlasMarkerSnapshot),
+        unknownCategories,
+        ownedItems:owned
+      },
+      quests:atlasQuestSnapshot()
+    },
+    view:{
+      activeMap:activeBase,
+      hideFound:!!hideFound,
+      categories:atlasClone(catState,{})
+    },
+    counts:{
+      manualMarkers:manualIds.length,
+      exactDetectedMarkers:exactIds.length,
+      ambiguousDetectedMarkers:ambiguousIds.length,
+      recognizedOwnedItems:owned.length
+    },
+    compatibility:{
+      legacyFound:manualFound
+    }
+  };
+}
+
+document.getElementById("exportBtn").onclick = () => {
+  try{
+    const snapshot = buildAtlasSnapshot();
+    const who = (snapshot.character.name || "progress").replace(/[^\w.-]+/g,"_");
+    const a = document.createElement("a");
+    const url = URL.createObjectURL(new Blob(
+      [JSON.stringify(snapshot,null,2)],
+      {type:"application/json"}
+    ));
+    a.href = url;
+    a.download = `AtlasFromSouls-${who}-snapshot.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+  }catch(err){
+    console.error("AtlasFromSouls export failed:",err);
+    alert("Export failed: " + (err && err.message ? err.message : err));
+  }
+};
+
+document.getElementById("importBtn").onclick = () => document.getElementById("importFile").click();
+document.getElementById("importFile").onchange = (e) => {
+  const f = e.target.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try{
+      const data = JSON.parse(rd.result);
+      if(!data || typeof data !== "object") throw new Error("Not a JSON object.");
+
+      /* New full-snapshot format */
+      if(data.schema === "atlasfromsouls-full-snapshot-v1"){
+        const manual = data.progress?.manual || {};
+        const importedFound = manual.found || data.compatibility?.legacyFound || {};
+        Object.keys(found).forEach(k => delete found[k]);
+        Object.assign(found, importedFound);
+        saveFound();
+
+        if(manual.collectionOverrides && typeof manual.collectionOverrides === "object"){
+          Object.keys(collectionFound).forEach(k => delete collectionFound[k]);
+          Object.assign(collectionFound, manual.collectionOverrides);
+          saveCollectionFound();
+        }
+
+        /* qsave exists by the time a user can click Import. */
+        const importedQ = data.progress?.quests?.raw;
+        if(importedQ && typeof importedQ === "object" && typeof qsave !== "undefined"){
+          qsave = {
+            shown:atlasClone(importedQ.shown || {},{}),
+            done:atlasClone(importedQ.done || {},{})
+          };
+          saveQuests();
+        }
+      }else{
+        /* Backwards-compatible old manual-progress JSON */
+        Object.keys(data).forEach(k => found[k] = data[k]);
+        saveFound();
+      }
+
+      markerRefs.forEach(r => {
+        if(!r.isRegion) r.marker.setIcon(divIcon(r.cat, isFound(r.data.id), isAmbiguous(r.data.id)));
+      });
+      refreshCounts(); rebuildCluster(); renderCollection();
+      if(typeof renderActiveQuests === "function") renderActiveQuests();
+      alert("AtlasFromSouls progress imported.");
+    }catch(err){
+      console.error(err);
+      alert("Couldn't read that progress file.");
+    }
+    e.target.value = "";
+  };
+  rd.readAsText(f);
+};
+document.getElementById("shareBtn").onclick = async () => {
+  const [px,py] = fromLatLng(map.getCenter());
+  location.hash = `${activeBase}/${px}/${py}/${map.getZoom().toFixed(2)}`;
+  const btn = document.getElementById("shareBtn");
+  try{ await navigator.clipboard.writeText(location.href); btn.textContent = "Copied!"; }
+  catch(e){ btn.textContent = "In URL"; }
+  setTimeout(() => btn.textContent = "Share view", 1400);
+};
+
+/* ---- Restore saved filters + shared view ---- */
+function restoreState(){
+  const p = SAVED_PREFS;   // captured before any savePrefs() overwrote it
+  if(p){
+    if(p.cats) CATEGORIES.forEach(c => { if(c.id in p.cats){ catState[c.id]=p.cats[c.id]; const row=document.querySelector(`.cat[data-cat="${c.id}"]`); if(row) row.classList.toggle("off", !catState[c.id]); } });
+    if(p.hf){ hideFound=true; document.getElementById("hideFound").classList.add("active"); }
+    if(p.base && p.base!==activeBase && baseLayers[p.base]) switchBase(p.base);
+  }
+  const h = location.hash.replace(/^#/,"").split("/");
+  if(h.length===4 && baseLayers[h[0]]){
+    if(h[0]!==activeBase) switchBase(h[0]);
+    const px=+h[1], py=+h[2], z=+h[3];
+    if(isFinite(px)&&isFinite(py)&&isFinite(z)) map.setView(xy(px,py), z, {animate:false});
+  }
+  refreshCounts(); rebuildCluster();
+}
+
+/* ---- Search: live results dropdown + fly-to ---- */
+const resultsEl = document.getElementById("results");
+function renderResults(){
+  const q = searchEl.value.trim().toLowerCase();
+  if(!q){ resultsEl.style.display="none"; resultsEl.innerHTML=""; return; }
+  const matches = markerRefs.filter(r => !r.isRegion && r.master===activeBase &&
+    (r.data.name.toLowerCase().includes(q) || (r.data.desc||"").toLowerCase().includes(q))).slice(0,15);
+  resultsEl.style.display="block";
+  if(!matches.length){ resultsEl.innerHTML='<div class="res-empty">No matches on this map</div>'; return; }
+  resultsEl.innerHTML="";
+  matches.forEach(r => {
+    const item = document.createElement("div"); item.className="res";
+    item.innerHTML = `<span class="res-ic" style="background:${r.cat.color}">${r.cat.icon}</span>`+
+      `<span class="res-nm">${r.data.name}</span><span class="res-cat">${r.cat.name}</span>`;
+    item.onmousedown = (e) => {            // mousedown fires before the input's blur
+      e.preventDefault();
+      if(!catState[r.cat.id]){ catState[r.cat.id]=true; document.querySelector(`.cat[data-cat="${r.cat.id}"]`).classList.remove("off"); rebuildCluster(); }
+      resultsEl.style.display="none"; searchEl.value=r.data.name;
+      cluster.zoomToShowLayer(r.marker, () => r.marker.openPopup());
+    };
+    resultsEl.appendChild(item);
+  });
+}
+searchEl.oninput = renderResults;
+searchEl.onfocus = renderResults;
+searchEl.onblur  = () => setTimeout(() => { resultsEl.style.display="none"; }, 150);
+
+/* ---- Coordinate readout (master pixels, for placing new pins) ---- */
+map.on("mousemove", e => {
+  const [px,py] = fromLatLng(e.latlng);
+  document.getElementById("coord").textContent = `px: ${px}, py: ${py}`;
+});
+map.on("click", e => {
+  const [px,py] = fromLatLng(e.latlng);
+  console.log(`{ id:"new", cat:"grace", name:"New", master:"${activeBase}", px:${px}, py:${py}, desc:"" },`);
+});
+
+/* ============================================================
+   QUESTLINES — ordered, numbered step pins + connecting path.
+   Each questline toggles independently; steps show on the layer
+   (overworld/underground) they belong to.
+   ============================================================ */
+const QL = window.QUESTLINES || [];
+const questState = {};       // id -> drawn on map
+const questLayers = {};
+const stepMarkers = {};      // "id#n" -> marker
+let panelQuest = null;
+
+/* ---- quest progress (localStorage) ---- */
+const QSAVE_KEY = "er-map-quests-v1";
+let qsave = (function(){ try{ return JSON.parse(localStorage.getItem(QSAVE_KEY)) || {shown:{},done:{}}; }catch(e){ return {shown:{},done:{}}; } })();
+qsave.shown = qsave.shown || {}; qsave.done = qsave.done || {};
+function saveQuests(){ try{ localStorage.setItem(QSAVE_KEY, JSON.stringify(qsave)); }catch(e){} }
+function isDone(id,n){ return !!(qsave.done[id] && qsave.done[id][n]); }
+function qProgress(q){ return { t:q.steps.length, d:q.steps.filter(s=>isDone(q.id,s.n)).length }; }
+function currentN(q){ const s = q.steps.find(s=>!isDone(q.id,s.n)); return s ? s.n : 0; }   // first incomplete step
+function baseLabel(m){ return m==='M01'?'Underground':(m==='M10'?'Land of Shadow':'Overworld'); }
+const KIND = { item:"📦 Item", boss:"💀 Boss", npc:"🧙 NPC", grace:"📍 Area" };
+
+function qIcon(color, n, st){
+  const bg = st.done ? "#39414f" : (st.start ? "#e5484d" : color);
+  const sz = st.start ? 28 : 22;
+  const cls = ["qpin"]; if(st.start)cls.push("start"); if(st.done)cls.push("done"); if(st.current)cls.push("current"); if(st.warn)cls.push("warn");
+  return L.divIcon({
+    html: `<div class="${cls.join(' ')}" style="background:${bg};width:${sz}px;height:${sz}px"><span>${st.done?'✓':n}</span></div>`,
+    className:"", iconSize:[sz,sz], iconAnchor:[sz/2, sz-2], popupAnchor:[0,-(sz-4)],
+  });
+}
+function stepPopup(q, s){
+  const done = isDone(q.id, s.n), start = s.n===1;
+  return `<div class="pop-cat" style="color:${start?'#e5484d':q.color}">${start?'▶ START · ':''}${q.name}</div>`+
+    `<div class="pop-t">Step ${s.n}: ${s.title}</div>`+
+    (s.warn ? `<div class="pop-warn">⚠ ${s.warn}</div>` : "")+
+    (s.desc ? `<div class="pop-d">${s.desc}</div>` : "")+
+    `<div style="font-size:11px;color:var(--muted);margin:6px 0">${KIND[s.kind]||""}</div>`+
+    `<div class="pop-found ${done?'on':''}" data-qd="${q.id}#${s.n}"><span>${done?'✓':'○'}</span><span>${done?'Step complete':'Mark step done'}</span></div>`;
+}
+function renderQuest(q){
+  if (questLayers[q.id]) { map.removeLayer(questLayers[q.id]); delete questLayers[q.id]; }
+  if (!questState[q.id]) return;
+  const steps = q.steps.filter(s => s.master === activeBase);
+  const lg = L.layerGroup();
+  if (steps.length > 1){
+    L.polyline(steps.map(s => xy(s.px, s.py)), { color:q.color, weight:2.5, opacity:.6, dashArray:"5,6" }).addTo(lg);
+  }
+  const cur = currentN(q);
+  steps.forEach(s => {
+    const st = { start:s.n===1, done:isDone(q.id,s.n), current:s.n===cur, warn:!!s.warn };
+    const mk = L.marker(xy(s.px, s.py), { icon: qIcon(q.color, s.n, st), title:`${s.n}. ${s.title}`, zIndexOffset: st.current?3000:(st.start?2000:1000) });
+    mk.bindPopup(() => stepPopup(q, s), { minWidth:230 });
+    mk.on("popupopen", () => bindStepPopup(q, s, mk));
+    mk.addTo(lg);
+    stepMarkers[q.id+'#'+s.n] = mk;
+  });
+  lg.addTo(map);
+  questLayers[q.id] = lg;
+}
+function bindStepPopup(q, s, mk){
+  const el = document.querySelector(`.pop-found[data-qd="${q.id}#${s.n}"]`);
+  if(el) el.onclick = () => { toggleStepDone(q, s.n); mk.setPopupContent(stepPopup(q,s)); bindStepPopup(q,s,mk); };
+}
+function toggleStepDone(q, n){
+  if(isDone(q.id,n)){ delete qsave.done[q.id][n]; } else { (qsave.done[q.id] ||= {})[n] = 1; }
+  saveQuests();
+  renderQuest(q); updateQuestRow(q);
+  if(panelQuest && panelQuest.id===q.id) fillPanel(q);
+}
+function renderActiveQuests(){ QL.forEach(q => { if (questState[q.id]) renderQuest(q); }); }
+
+/* ---- quest detail panel ---- */
+const qPanel = document.getElementById("questPanel");
+let qFont = parseFloat(localStorage.getItem("er-qfs")) || 1.15;
+function setQuestFont(v){ qFont = Math.min(1.8, Math.max(0.8, Math.round(v*20)/20)); localStorage.setItem("er-qfs", qFont); qPanel.style.setProperty("--qfs", qFont); }
+let qpW = parseInt(localStorage.getItem("er-qpw")) || 0;
+let _lastPanelId = null;
+function openQuestPanel(q){
+  panelQuest = q;
+  if(!questState[q.id]){ questState[q.id]=true; qsave.shown[q.id]=1; saveQuests(); renderQuest(q); }
+  qPanel.style.setProperty("--qfs", qFont);
+  qPanel.style.width = (!window.matchMedia("(max-width:640px)").matches && qpW) ? qpW+"px" : "";
+  updateQuestRow(q); fillPanel(q); qPanel.classList.add("open");
+  if (window.matchMedia("(max-width:640px)").matches) document.getElementById("app").classList.add("sb-collapsed");  // give the panel + map room on phones
+}
+function closeQuestPanel(){ qPanel.classList.remove("open"); panelQuest=null; }
+function fillPanel(q){
+  const _stPrev = qPanel.querySelector(".qp-steps");
+  const _scrollTop = (_lastPanelId === q.id && _stPrev) ? _stPrev.scrollTop : 0;   // keep scroll on same-quest re-render; reset for a new quest
+  _lastPanelId = q.id;
+  const {t,d} = qProgress(q), pct = t ? Math.round(d/t*100) : 0, cur = currentN(q);
+  const rows = q.steps.map(s => {
+    const done = isDone(q.id,s.n), isCur = s.n===cur, other = s.master!==activeBase;
+    return `<div class="qs-row ${done?'done':''} ${isCur?'cur':''}" data-n="${s.n}">`+
+      `<div class="qs-chk ${done?'on':''}" data-chk="${s.n}">${done?'✓':''}</div>`+
+      `<div class="qs-num" style="background:${s.n===1?'#e5484d':q.color}">${s.n}</div>`+
+      `<div class="qs-body"><div class="qs-t">${s.title}${s.warn?' <span class="qs-warn">⚠</span>':''}</div>`+
+        (s.desc?`<div class="qs-desc">${s.desc}</div>`:'')+
+        (s.reward?`<div class="qs-reward">🎁 ${s.reward}</div>`:'')+
+        (s.warn?`<div class="qs-warntext">${s.warn}</div>`:'')+`</div>`+
+      (other?`<span class="qs-layer">${baseLabel(s.master)}</span>`:'')+`</div>`;
+  }).join("");
+  qPanel.innerHTML =
+    `<div class="qp-resize" id="qpResize"></div><div class="qp-head"><div class="qp-title"><span class="qp-dot" style="background:${q.color}"></span>${q.name}</div><div class="qp-tools"><div class="qp-fs" id="qpFsDn" title="Smaller text">A−</div><div class="qp-fs" id="qpFsUp" title="Larger text">A+</div><div class="qp-x" id="qpX">✕</div></div></div>`+
+    `<div class="qp-prog"><div class="qp-prog-top"><span>${d} / ${t} steps done</span><b>${pct}%</b></div><div class="dash-bar"><div style="width:${pct}%"></div></div></div>`+
+    `<div class="qp-steps">`+
+      (q.overview?`<div class="qp-notes"><div class="qp-notes-h">Overview</div>${q.overview}${q.prereq?`<div class="qp-prereq">⚑ ${q.prereq}</div>`:''}</div>`:'')+
+      `${rows}</div>`;
+  document.getElementById("qpX").onclick = closeQuestPanel;
+  document.getElementById("qpFsUp").onclick = e => { e.stopPropagation(); setQuestFont(qFont+0.1); };
+  document.getElementById("qpFsDn").onclick = e => { e.stopPropagation(); setQuestFont(qFont-0.1); };
+  const qpr = document.getElementById("qpResize");
+  if(qpr) qpr.onmousedown = e => {
+    e.preventDefault();
+    const startX = e.clientX, startW = qPanel.offsetWidth;
+    document.body.style.userSelect = "none";
+    const mv = ev => { qPanel.style.width = Math.min(640, Math.max(260, startW + (startX - ev.clientX))) + "px"; };
+    const up = () => { document.removeEventListener("mousemove",mv); document.removeEventListener("mouseup",up); document.body.style.userSelect=""; qpW = qPanel.offsetWidth; localStorage.setItem("er-qpw", qpW); };
+    document.addEventListener("mousemove",mv); document.addEventListener("mouseup",up);
+  };
+  qPanel.querySelectorAll(".qs-row").forEach(row => {
+    const n = +row.dataset.n, s = q.steps.find(x=>x.n===n);
+    row.querySelector(".qs-chk").onclick = (e) => { e.stopPropagation(); toggleStepDone(q, n); };
+    row.onclick = () => flyToStep(q, s);
+  });
+  const _stNew = qPanel.querySelector(".qp-steps"); if(_stNew) _stNew.scrollTop = _scrollTop;
+}
+function flyToStep(q, s){
+  if(s.master!==activeBase) switchBase(s.master);   // jump to the layer the step lives on
+  if(!questState[q.id]){ questState[q.id]=true; renderQuest(q); }
+  map.flyTo(xy(s.px, s.py), Math.max(map.getZoom(), NZ-1), { duration:.6 });
+  const mk = stepMarkers[q.id+'#'+s.n];
+  if(mk) setTimeout(() => mk.openPopup(), 380);
+  fillPanel(q);
+}
+
+/* ---- sidebar quest list ---- */
+function updateQuestRow(q){
+  const row = document.querySelector(`.quest-row[data-q="${q.id}"]`);
+  if(!row) return;
+  row.classList.toggle("off", !questState[q.id]);
+  const {t,d} = qProgress(q);
+  const ct = row.querySelector(".ct"); if(ct) ct.innerHTML = d ? `<b>${d}</b>/${t}` : `${t}`;
+}
+function toggleQuest(id){
+  const q = QL.find(x=>x.id===id);
+  if(questState[id] && !(panelQuest && panelQuest.id===id)){ openQuestPanel(q); return; }   // shown but panel closed -> reopen panel
+  questState[id] = !questState[id];
+  if(questState[id]) qsave.shown[id]=1; else delete qsave.shown[id];
+  saveQuests();
+  updateQuestRow(q); renderQuest(q);
+  if(questState[id]) openQuestPanel(q); else if(panelQuest && panelQuest.id===id) closeQuestPanel();
+}
+
+if (QL.length){
+  const PHASES = { 1:"① Limgrave & Roundtable Hold", 2:"② Weeping Peninsula → Stormveil", 3:"③ Liurnia of the Lakes", 4:"④ Caelid → Altus → Volcano Manor", 5:"⑤ Shadow of the Erdtree (DLC)" };
+  const gEl = document.createElement("div");
+  let curPhase = null;
+  QL.slice().sort((a,b)=>(a.ord||999)-(b.ord||999)).forEach(q => {   // sidebar follows the recommended completion order, grouped by phase
+    questState[q.id] = false;
+    if(q.phase !== curPhase){
+      curPhase = q.phase;
+      const h = document.createElement("div"); h.className="group-h"; h.textContent = PHASES[q.phase] || "Questlines";
+      gEl.appendChild(h);
+    }
+    const row = document.createElement("div");
+    row.className = "cat quest-row off"; row.dataset.q = q.id;
+    row.innerHTML = `<div class="dot" style="background:${q.color}"></div>
+      <div class="nm">${q.name}</div><div class="ct">${q.steps.length}</div>`;
+    row.onclick = () => toggleQuest(q.id);
+    gEl.appendChild(row);
+  });
+  catsEl.appendChild(gEl);
+  QL.forEach(q => { if(qsave.shown[q.id]) questState[q.id] = true; updateQuestRow(q); });   // restore saved visibility + progress
+  renderActiveQuests();
+}
+
+/* Restore saved filters + shared view last, once everything (incl. quests) is initialized. */
+restoreState();
+</script>
+</body>
+</html>

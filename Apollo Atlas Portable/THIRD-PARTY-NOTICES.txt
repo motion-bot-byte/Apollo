@@ -1,0 +1,21 @@
+APOLLO ATLAS — THIRD-PARTY NOTICES
+===================================
+
+Save inventory and event-flag lookup data is adapted from:
+CyberGiant7/Elden-Ring-Automatic-Checklist
+https://github.com/CyberGiant7/Elden-Ring-Automatic-Checklist
+MIT License. The license text is included at third-party/automatic-checklist/LICENSE.
+
+Armament names, IDs, icons, and base stat data are adapted from:
+oisis/EldenRing-SaveForge
+https://github.com/oisis/EldenRing-SaveForge
+GNU General Public License version 3. The license text is included at third-party/saveforge/LICENSE.
+
+The offline map, marker projection, item details, and quest presentation are based on the public fan project:
+jw-ofs/elden-ring-map
+https://github.com/jw-ofs/elden-ring-map
+That project credits EthanShoeDev/elden-ring-compass for datamined map tiles and game data, Leaflet and Leaflet.markercluster for rendering, and community wikis for quest verification.
+
+Leaflet and Leaflet.markercluster license files remain in vendor/leaflet.
+
+Elden Ring and related assets are © FromSoftware, Inc. and Bandai Namco Entertainment. Apollo Atlas is an unofficial, non-commercial personal-use fan tool.

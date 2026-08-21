@@ -1,0 +1,23 @@
+APOLLO ATLAS — QUICK START
+==========================
+
+1. Double-click "Apollo Atlas.exe". It opens in your browser and uses only a private localhost connection. There is no console window.
+2. Drag ER0000.sl2 onto the gold save box in the upper-left.
+3. Apollo is selected automatically. Use the slot menu if you want Geralt or Gerald instead.
+
+Click the crossed-swords button above the map to open the Armament Collection. It contains every weapon, shield, staff, seal, bow, and catalyst with its in-game icon. A red cross means missing. Click an item for stats, its Atlas acquisition marker, and its Fextra page. "Mark as owned" removes the cross when you need to correct or supplement save detection.
+
+Detected pins are faded and counted as cleared. If the same owned item appears at several possible pickup locations, all of those duplicate-location pins are also treated as cleared so they do not clutter the map. Use Hide Found to remove every cleared pin completely.
+
+What is automatic:
+- Sites of Grace and bosses: exact event flags.
+- Unique weapons, armor, talismans, spells, spirit ashes, Ashes of War, tears, tools, and other mapped collectibles: matched from held inventory and storage.
+- Base game, underground, and Land of Shadow map layers.
+
+What stays manual:
+- Duplicate-location items where the save stores only a quantity, not which pickup supplied it. Apollo treats each possible location as cleared once the item is detected so uncertain duplicates do not clutter the map.
+- Quest dialogue steps that do not have a safe, unambiguous flag mapping yet.
+- Anything sold or discarded if its original pickup flag is not known.
+
+The app is read-only. It never changes ER0000.sl2, and the save never leaves this PC.
+To close the private viewer, right-click the Apollo Atlas tray icon beside the clock and choose Exit. Double-clicking the tray icon reopens the map.
